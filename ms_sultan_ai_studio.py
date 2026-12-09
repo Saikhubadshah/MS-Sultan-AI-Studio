@@ -1,235 +1,250 @@
 import json
 import os
+import threading
+import urllib.request
+import urllib.error
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-import webbrowser
-from pathlib import Path
 
 APP_NAME = "MS Sultan AI Studio"
+GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 FLOW_URL = "https://labs.google/fx/tools/flow"
+
+MASTER_RULES = """
+Preserve the supplied story faithfully. Do not invent events, characters, dialogue, or facts.
+Maintain continuity of character appearance, clothing, age, props, locations, lighting, and visual style.
+Use cinematic, production-ready language. Every video scene is exactly 10 seconds.
+For each scene, write the English VIDEO PROMPT first, immediately followed by the matching Hindi VOICE-OVER in Devanagari.
+Generate exactly 6 scenes per batch, except the final batch may contain fewer. Keep scene numbering continuous.
+"""
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(APP_NAME)
-        self.geometry("1000x680")
-        self.minsize(820, 560)
-        self.configure(bg="#10131b")
-        self.project_path = None
-        self.prompts = []
-        self._style()
-        self._build()
+        self.title(f"{APP_NAME} v0.2")
+        self.geometry("1050x780")
+        self.minsize(760, 600)
+        self.configure(bg="#101827")
+        self.story = ""
+        self.output_text = ""
+        self.batch_number = 1
+        self._build_ui()
 
-    def _style(self):
-        s = ttk.Style(self)
+    def _build_ui(self):
+        style = ttk.Style(self)
         try:
-            s.theme_use("clam")
-        except tk.TclError:
+            style.theme_use("clam")
+        except Exception:
             pass
-        s.configure("TFrame", background="#10131b")
-        s.configure("Panel.TFrame", background="#191f2b")
-        s.configure("TLabel", background="#10131b", foreground="#e8edf7", font=("Segoe UI", 10))
-        s.configure("Title.TLabel", font=("Segoe UI Semibold", 19), foreground="#ffffff")
-        s.configure("Sub.TLabel", foreground="#9eabc1")
-        s.configure("TButton", font=("Segoe UI Semibold", 10), padding=8)
-        s.configure("Accent.TButton", background="#635bff", foreground="white")
-        s.map("Accent.TButton", background=[("active", "#5149e8")])
-        s.configure("Treeview", background="#191f2b", fieldbackground="#191f2b",
-                    foreground="#e8edf7", rowheight=28, borderwidth=0)
-        s.configure("Treeview.Heading", background="#252d3c", foreground="#dce5f5",
-                    font=("Segoe UI Semibold", 9))
+        style.configure("TFrame", background="#101827")
+        style.configure("TLabel", background="#101827", foreground="#edf2f7")
+        style.configure("TButton", padding=7)
+        style.configure("TLabelframe", background="#101827", foreground="#f4c95d")
+        style.configure("TLabelframe.Label", background="#101827", foreground="#f4c95d")
 
-    def _build(self):
-        header = ttk.Frame(self, padding=(20, 16))
+        header = tk.Frame(self, bg="#17243a", padx=16, pady=12)
         header.pack(fill="x")
-        ttk.Label(header, text="MS Sultan AI Studio", style="Title.TLabel").pack(side="left")
-        ttk.Label(header, text="Windows Flow Companion • Starter Edition", style="Sub.TLabel").pack(side="left", padx=16)
-        ttk.Button(header, text="Open Google Flow", style="Accent.TButton",
-                   command=lambda: webbrowser.open(FLOW_URL)).pack(side="right")
+        tk.Label(header, text="MS SULTAN AI STUDIO", bg="#17243a", fg="#f4c95d",
+                 font=("Segoe UI", 18, "bold")).pack(anchor="w")
+        tk.Label(header, text="Story → 10-second scenes → English Flow prompts + Hindi voice-over",
+                 bg="#17243a", fg="#d8e1ee", font=("Segoe UI", 10)).pack(anchor="w")
 
-        body = ttk.Frame(self, padding=(16, 0, 16, 16))
-        body.pack(fill="both", expand=True)
+        main = tk.Frame(self, bg="#101827", padx=12, pady=10)
+        main.pack(fill="both", expand=True)
 
-        left = ttk.Frame(body, style="Panel.TFrame", padding=14)
-        left.pack(side="left", fill="y", padx=(0, 12))
-        ttk.Label(left, text="PROJECT", background="#191f2b", foreground="#9eabc1").pack(anchor="w")
-        ttk.Button(left, text="New Project", command=self.new_project).pack(fill="x", pady=(10, 5))
-        ttk.Button(left, text="Open Project", command=self.open_project).pack(fill="x", pady=5)
-        ttk.Button(left, text="Save Project", command=self.save_project).pack(fill="x", pady=5)
-        ttk.Separator(left).pack(fill="x", pady=14)
-        ttk.Label(left, text="PROMPT QUEUE", background="#191f2b", foreground="#9eabc1").pack(anchor="w")
-        ttk.Button(left, text="Import prompts (.txt)", command=self.import_prompts).pack(fill="x", pady=(10, 5))
-        ttk.Button(left, text="Export prompts (.txt)", command=self.export_prompts).pack(fill="x", pady=5)
-        ttk.Button(left, text="Remove selected", command=self.remove_selected).pack(fill="x", pady=5)
-        ttk.Separator(left).pack(fill="x", pady=14)
-        ttk.Label(left, text="WORKFLOW", background="#191f2b", foreground="#9eabc1").pack(anchor="w")
-        ttk.Label(left, text="1. Add scene prompts\n2. Select a prompt\n3. Copy it\n4. Generate in Flow\n5. Save downloaded clips", background="#191f2b",
-                  foreground="#c5cede", justify="left", wraplength=185).pack(anchor="w", pady=10)
-        ttk.Label(left, text="No API key required for this starter.", background="#191f2b",
-                  foreground="#7fc9a2", wraplength=185).pack(anchor="w", pady=(8, 0))
+        settings = ttk.LabelFrame(main, text="1. AI setup")
+        settings.pack(fill="x", pady=(0, 8))
+        row = tk.Frame(settings, bg="#101827")
+        row.pack(fill="x", padx=8, pady=8)
+        tk.Label(row, text="Gemini API key:", bg="#101827", fg="#edf2f7").pack(side="left")
+        self.key_var = tk.StringVar()
+        self.key_entry = ttk.Entry(row, textvariable=self.key_var, show="*", width=42)
+        self.key_entry.pack(side="left", padx=8)
+        tk.Button(row, text="Save key locally", command=self.save_key,
+                  bg="#263852", fg="white").pack(side="left", padx=4)
+        tk.Button(row, text="Clear key", command=self.clear_key,
+                  bg="#263852", fg="white").pack(side="left", padx=4)
+        tk.Label(settings, text="Gemini creates the story, scene prompts and voice-over. Google Flow is used separately for video generation.",
+                 bg="#101827", fg="#aab8ca", wraplength=900, justify="left").pack(anchor="w", padx=10, pady=(0, 8))
+        self.load_key()
 
-        right = ttk.Frame(body)
-        right.pack(side="left", fill="both", expand=True)
+        story_box = ttk.LabelFrame(main, text="2. Story input")
+        story_box.pack(fill="both", expand=True, pady=(0, 8))
+        opts = tk.Frame(story_box, bg="#101827")
+        opts.pack(fill="x", padx=8, pady=6)
+        tk.Label(opts, text="Title/topic:", bg="#101827", fg="#edf2f7").pack(side="left")
+        self.title_var = tk.StringVar()
+        ttk.Entry(opts, textvariable=self.title_var, width=34).pack(side="left", padx=6)
+        tk.Label(opts, text="Word count:", bg="#101827", fg="#edf2f7").pack(side="left", padx=(12, 0))
+        self.words_var = tk.StringVar(value="1500")
+        ttk.Entry(opts, textvariable=self.words_var, width=8).pack(side="left", padx=6)
+        tk.Label(opts, text="Story language:", bg="#101827", fg="#edf2f7").pack(side="left", padx=(12, 0))
+        self.lang_var = tk.StringVar(value="Urdu")
+        ttk.Combobox(opts, textvariable=self.lang_var, values=["Urdu", "Hindi", "English", "Roman Urdu"],
+                     width=12, state="readonly").pack(side="left", padx=6)
 
-        editor = ttk.Frame(right, style="Panel.TFrame", padding=14)
-        editor.pack(fill="x")
-        ttk.Label(editor, text="SCENE PROMPT", background="#191f2b",
-                  foreground="#9eabc1").pack(anchor="w")
-        self.prompt_text = tk.Text(editor, height=7, wrap="word", bg="#0e121a",
-                                   fg="#eef3fb", insertbackground="white",
-                                   relief="flat", font=("Segoe UI", 10), padx=10, pady=10)
-        self.prompt_text.pack(fill="x", pady=10)
-        actions = ttk.Frame(editor, style="Panel.TFrame")
-        actions.pack(fill="x")
-        ttk.Button(actions, text="Add to Queue", style="Accent.TButton",
-                   command=self.add_prompt).pack(side="left")
-        ttk.Button(actions, text="Copy Prompt", command=self.copy_prompt).pack(side="left", padx=8)
-        ttk.Button(actions, text="Clear Editor", command=lambda: self.prompt_text.delete("1.0", "end")).pack(side="left")
+        self.story_box = tk.Text(story_box, height=10, wrap="word", bg="#0b1220", fg="#edf2f7",
+                                 insertbackground="white", font=("Segoe UI", 10))
+        self.story_box.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
-        queue_panel = ttk.Frame(right, style="Panel.TFrame", padding=14)
-        queue_panel.pack(fill="both", expand=True, pady=(12, 0))
-        ttk.Label(queue_panel, text="GENERATION QUEUE", background="#191f2b",
-                  foreground="#9eabc1").pack(anchor="w", pady=(0, 8))
-        cols = ("num", "prompt", "status")
-        self.tree = ttk.Treeview(queue_panel, columns=cols, show="headings", selectmode="browse")
-        self.tree.heading("num", text="#")
-        self.tree.heading("prompt", text="Prompt preview")
-        self.tree.heading("status", text="Status")
-        self.tree.column("num", width=45, anchor="center")
-        self.tree.column("prompt", width=600)
-        self.tree.column("status", width=100, anchor="center")
-        self.tree.pack(fill="both", expand=True)
-        self.tree.bind("<<TreeviewSelect>>", self.on_select)
-        footer = ttk.Frame(queue_panel, style="Panel.TFrame")
-        footer.pack(fill="x", pady=(10, 0))
-        ttk.Button(footer, text="Mark selected as generated", command=self.mark_generated).pack(side="left")
-        ttk.Label(footer, text="Flow generation happens in your signed-in browser.",
-                  background="#191f2b", foreground="#9eabc1").pack(side="right")
+        actions = tk.Frame(main, bg="#101827")
+        actions.pack(fill="x", pady=(0, 8))
+        tk.Button(actions, text="Generate complete story", command=lambda: self.run_ai("story"),
+                  bg="#f4c95d", fg="#101010", font=("Segoe UI", 9, "bold")).pack(side="left", padx=3)
+        tk.Button(actions, text="Generate next 6 scenes + voice-over", command=lambda: self.run_ai("scenes"),
+                  bg="#f4c95d", fg="#101010", font=("Segoe UI", 9, "bold")).pack(side="left", padx=3)
+        tk.Button(actions, text="Open Google Flow", command=self.open_flow,
+                  bg="#263852", fg="white").pack(side="left", padx=3)
+        tk.Button(actions, text="Save project", command=self.save_project,
+                  bg="#263852", fg="white").pack(side="left", padx=3)
+        tk.Button(actions, text="Export output TXT", command=self.export_output,
+                  bg="#263852", fg="white").pack(side="left", padx=3)
 
-        self.status = tk.StringVar(value="Ready • Create a project or add your first scene prompt.")
-        ttk.Label(self, textvariable=self.status, anchor="w", padding=(18, 8),
-                  background="#0b0e14", foreground="#9eabc1").pack(fill="x")
+        result_box = ttk.LabelFrame(main, text="3. Generated scenes / output")
+        result_box.pack(fill="both", expand=True)
+        self.result_box = tk.Text(result_box, height=12, wrap="word", bg="#0b1220", fg="#e8eef7",
+                                  insertbackground="white", font=("Segoe UI", 10))
+        self.result_box.pack(fill="both", expand=True, padx=8, pady=8)
 
-    def set_status(self, msg):
-        self.status.set(msg)
+        self.status = tk.StringVar(value="Ready. Add a Gemini API key to generate story and scenes.")
+        tk.Label(main, textvariable=self.status, bg="#101827", fg="#f4c95d",
+                 anchor="w").pack(fill="x", pady=(6, 0))
 
-    def refresh(self):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
-        for i, p in enumerate(self.prompts, 1):
-            preview = p["text"].replace("\n", " ")
-            if len(preview) > 115:
-                preview = preview[:112] + "..."
-            self.tree.insert("", "end", iid=str(i-1), values=(i, preview, p.get("status", "Pending")))
+    def load_key(self):
+        try:
+            p = os.path.join(os.path.expanduser("~"), ".ms_sultan_ai_studio_key")
+            if os.path.exists(p):
+                with open(p, "r", encoding="utf-8") as f:
+                    self.key_var.set(f.read().strip())
+        except Exception:
+            pass
 
-    def add_prompt(self):
-        value = self.prompt_text.get("1.0", "end").strip()
-        if not value:
-            messagebox.showinfo(APP_NAME, "پہلے Scene Prompt لکھیں یا پیسٹ کریں۔")
+    def save_key(self):
+        key = self.key_var.get().strip()
+        if not key:
+            messagebox.showwarning(APP_NAME, "پہلے Gemini API key درج کریں۔")
             return
-        self.prompts.append({"text": value, "status": "Pending"})
-        self.refresh()
-        self.prompt_text.delete("1.0", "end")
-        self.set_status(f"Added prompt {len(self.prompts)} to queue.")
+        try:
+            p = os.path.join(os.path.expanduser("~"), ".ms_sultan_ai_studio_key")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(key)
+            messagebox.showinfo(APP_NAME, "API key آپ کے Windows user folder میں محفوظ ہوگئی۔")
+        except Exception as e:
+            messagebox.showerror(APP_NAME, str(e))
 
-    def on_select(self, _event=None):
-        sel = self.tree.selection()
-        if sel:
-            p = self.prompts[int(sel[0])]
-            self.prompt_text.delete("1.0", "end")
-            self.prompt_text.insert("1.0", p["text"])
+    def clear_key(self):
+        self.key_var.set("")
+        p = os.path.join(os.path.expanduser("~"), ".ms_sultan_ai_studio_key")
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+        self.status.set("Saved API key cleared.")
 
-    def copy_prompt(self):
-        value = self.prompt_text.get("1.0", "end").strip()
-        if not value:
-            sel = self.tree.selection()
-            if sel:
-                value = self.prompts[int(sel[0])]["text"]
-        if not value:
-            messagebox.showinfo(APP_NAME, "Copy کرنے کے لیے prompt منتخب کریں۔")
+    def prompt_for(self, stage):
+        story = self.story_box.get("1.0", "end").strip()
+        if stage == "story":
+            title = self.title_var.get().strip()
+            words = self.words_var.get().strip()
+            if not title or not words.isdigit():
+                raise ValueError("عنوان اور درست word count درج کریں۔")
+            return (f"Write an original, engaging story titled '{title}' in {self.lang_var.get()}, "
+                    f"approximately {words} words. Start with a powerful 0–30 second hook, build suspense, "
+                    f"emotion, rising conflict, a climax/twist and a memorable ending. Return the story only. "
+                    + MASTER_RULES)
+        if not story:
+            raise ValueError("پہلے Story والے خانے میں مکمل کہانی درج کریں۔")
+        return (f"Create batch {self.batch_number}: exactly 6 chronological video scenes from the story below "
+                f"(the final batch may contain fewer only if the story has ended). Each scene is exactly 10 seconds. "
+                f"For EVERY scene, provide: SCENE number and duration; detailed cinematic VIDEO PROMPT in English; "
+                f"then immediately provide the matching VOICE-OVER in Hindi (Devanagari). Voice-over should fit "
+                f"the 10-second scene. Include camera movement, subject action, setting, lighting, atmosphere, "
+                f"sound effects/music cues where useful, and continuity details. Do not summarize multiple scenes "
+                f"into one. After the six scenes, ask whether to continue with the next six. "
+                f"{MASTER_RULES}\n\nSTORY:\n{story}")
+
+    def run_ai(self, stage):
+        key = self.key_var.get().strip()
+        if not key:
+            messagebox.showwarning(APP_NAME, "پہلے Google Gemini API key درج کریں۔")
             return
-        self.clipboard_clear()
-        self.clipboard_append(value)
-        self.set_status("Prompt copied. Open Flow and paste it into the prompt box.")
-
-    def remove_selected(self):
-        sel = self.tree.selection()
-        if not sel:
+        try:
+            prompt = self.prompt_for(stage)
+        except Exception as e:
+            messagebox.showwarning(APP_NAME, str(e))
             return
-        del self.prompts[int(sel[0])]
-        self.refresh()
-        self.set_status("Selected prompt removed.")
+        self.status.set("Gemini is generating. Please wait...")
+        threading.Thread(target=self._api_worker, args=(key, prompt, stage), daemon=True).start()
 
-    def mark_generated(self):
-        sel = self.tree.selection()
-        if not sel:
-            return
-        self.prompts[int(sel[0])]["status"] = "Generated"
-        self.refresh()
-        self.tree.selection_set(sel[0])
-        self.set_status("Status updated. This only records your progress; it does not verify Flow output.")
+    def _api_worker(self, key, prompt, stage):
+        try:
+            payload = {"contents": [{"parts": [{"text": prompt}]}],
+                       "generationConfig": {"temperature": 0.7}}
+            req = urllib.request.Request(
+                GEMINI_URL + "?key=" + key,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST")
+            with urllib.request.urlopen(req, timeout=180) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            answer = "\n".join(
+                part.get("text", "") for part in data["candidates"][0]["content"]["parts"]
+                if part.get("text")
+            ).strip()
+            if not answer:
+                raise RuntimeError("Gemini نے خالی جواب دیا۔")
+            self.after(0, self._show_result, answer, stage)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")
+            self.after(0, self._show_error, f"API HTTP {e.code}: {detail[:1200]}")
+        except Exception as e:
+            self.after(0, self._show_error, str(e))
 
-    def new_project(self):
-        if self.prompts and not messagebox.askyesno(APP_NAME, "Start a new project? Save current work first if needed."):
-            return
-        self.prompts = []
-        self.project_path = None
-        self.refresh()
-        self.set_status("New project created.")
+    def _show_result(self, answer, stage):
+        self.output_text = answer
+        self.result_box.delete("1.0", "end")
+        self.result_box.insert("1.0", answer)
+        if stage == "story":
+            self.story_box.delete("1.0", "end")
+            self.story_box.insert("1.0", answer)
+            self.batch_number = 1
+        else:
+            self.batch_number += 1
+        self.status.set("Generation completed. Copy/export prompts, then open Google Flow and use them manually.")
+
+    def _show_error(self, error):
+        self.status.set("Generation failed.")
+        messagebox.showerror(APP_NAME, error)
+
+    def open_flow(self):
+        import webbrowser
+        webbrowser.open(FLOW_URL)
 
     def save_project(self):
-        if not self.project_path:
-            path = filedialog.asksaveasfilename(defaultextension=".json",
-                filetypes=[("MS Sultan Project", "*.json")], initialfile="My_Project.json")
-            if not path:
-                return
-            self.project_path = path
-        data = {"app": APP_NAME, "version": "0.1", "prompts": self.prompts}
-        try:
-            Path(self.project_path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            self.set_status(f"Project saved: {self.project_path}")
-        except Exception as e:
-            messagebox.showerror(APP_NAME, str(e))
-
-    def open_project(self):
-        path = filedialog.askopenfilename(filetypes=[("MS Sultan Project", "*.json"), ("All files", "*.*")])
+        path = filedialog.asksaveasfilename(defaultextension=".json",
+                    filetypes=[("MS Sultan project", "*.json")], initialfile="MS_Sultan_Project.json")
         if not path:
             return
-        try:
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
-            self.prompts = data.get("prompts", [])
-            self.project_path = path
-            self.refresh()
-            self.set_status(f"Project opened: {path}")
-        except Exception as e:
-            messagebox.showerror(APP_NAME, f"Could not open project:\n{e}")
+        data = {"title": self.title_var.get(), "word_count": self.words_var.get(),
+                "language": self.lang_var.get(), "story": self.story_box.get("1.0", "end").strip(),
+                "output": self.result_box.get("1.0", "end").strip(), "batch_number": self.batch_number}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        self.status.set("Project saved.")
 
-    def import_prompts(self):
-        path = filedialog.askopenfilename(filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
-        if not path:
-            return
-        try:
-            content = Path(path).read_text(encoding="utf-8-sig")
-            chunks = [x.strip() for x in content.split("\n---\n") if x.strip()]
-            if len(chunks) <= 1:
-                chunks = [x.strip() for x in content.splitlines() if x.strip()]
-            self.prompts.extend({"text": x, "status": "Pending"} for x in chunks)
-            self.refresh()
-            self.set_status(f"Imported {len(chunks)} prompts.")
-        except Exception as e:
-            messagebox.showerror(APP_NAME, str(e))
-
-    def export_prompts(self):
-        if not self.prompts:
-            messagebox.showinfo(APP_NAME, "Queue is empty.")
+    def export_output(self):
+        content = self.result_box.get("1.0", "end").strip()
+        if not content:
+            messagebox.showinfo(APP_NAME, "Export کرنے کے لیے ابھی کوئی output موجود نہیں۔")
             return
         path = filedialog.asksaveasfilename(defaultextension=".txt",
-            filetypes=[("Text files", "*.txt")], initialfile="Scene_Prompts.txt")
-        if not path:
-            return
-        content = "\n---\n".join(p["text"] for p in self.prompts)
-        Path(path).write_text(content, encoding="utf-8")
-        self.set_status(f"Exported prompts: {path}")
+                    filetypes=[("Text file", "*.txt")], initialfile="MS_Sultan_Scenes.txt")
+        if path:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            self.status.set("Output exported.")
 
 if __name__ == "__main__":
     App().mainloop()

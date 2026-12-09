@@ -1,41 +1,38 @@
-# MS Sultan AI Studio — GitHub Build Edition
+# MS Sultan AI Studio v0.2 — Story to Video
 
-This repository contains a lightweight Windows prompt-management starter app and a GitHub Actions workflow that builds its `.exe` on a GitHub-hosted Windows runner.
+## Features
+- Enter a story topic and generate a complete story with Google Gemini.
+- Generate chronological batches of 6 scenes.
+- Every scene is designed for exactly 10 seconds.
+- Each English video prompt is immediately followed by its matching Hindi voice-over in Devanagari.
+- Open Google Flow, then copy/use the generated prompts manually.
+- Save a project as JSON and export generated output as TXT.
+- Windows EXE is built remotely by GitHub Actions. Python is not required on your PC.
 
-## You do NOT need Python installed on your own computer
+## Build on GitHub
+Upload/replace these repository files while preserving paths:
+- `ms_sultan_ai_studio.py`
+- `.github/workflows/build-windows.yml`
+- `README.md`
 
-Python and PyInstaller are installed only on the temporary GitHub Actions build machine.
+Then open Actions → Build MS Sultan AI Studio for Windows → Run workflow.
+When the run succeeds, download artifact `MS-Sultan-AI-Studio-Windows-v0.2`.
 
-## Upload this project to GitHub
+## Setup
+1. Launch the EXE.
+2. Paste your Google Gemini API key and save it locally.
+3. Enter a story title, word count and language.
+4. Click Generate complete story.
+5. Click Generate next 6 scenes + voice-over as needed.
+6. Click Open Google Flow and manually use each English video prompt in Flow.
 
-1. Sign in at https://github.com/
-2. Create a new repository named `MS-Sultan-AI-Studio`.
-3. Upload the files and folders from this ZIP, keeping the folder structure:
-   - `ms_sultan_ai_studio.py`
-   - `.github/workflows/build-windows.yml`
-   - `README.md`
-4. Commit the files to the `main` branch.
-5. Open the repository's **Actions** tab.
-6. Select **Build MS Sultan AI Studio for Windows**.
-7. Wait for the workflow to finish successfully.
-8. Open the completed workflow run, scroll to **Artifacts**, and download `MS-Sultan-AI-Studio-Windows`.
-9. Extract the downloaded artifact ZIP. It contains `MS Sultan AI Studio.exe`.
+## Important limitations and key safety
+- Gemini API is used only to write the story, scene prompts and voice-over.
+- Google Flow is used separately for video generation. This is a companion app, NOT an official Google Flow integration.
+- It does not sign into Flow, automate clicks, submit prompts, or bypass quotas/credits.
+- A Gemini API key is required; API usage may incur charges according to the user's Google AI Studio account and current terms.
+- The key is stored in a local text file in the Windows user profile. Use this only on a trusted personal computer and never share the key or EXE configuration folder.
+- Keep API keys private. If a key is exposed, revoke it and create a new one.
 
-The workflow also runs automatically when you push changes to `main`.
-
-## Current starter features
-
-- Open Google Flow in the default browser
-- Add and manage scene prompts
-- Copy prompts to clipboard
-- Import/export prompt text files
-- Save/open project JSON files
-- Track prompt status locally
-
-## Important limitation
-
-This is a Flow companion app, not an official Google Flow integration. It does not automatically sign in, bypass credits, or click Generate in Flow. Use Google Flow through its official website and follow its current terms and supported features.
-
-## PC requirements
-
-The app is designed to be lightweight, but actual performance depends on Windows version and available memory. The EXE is built remotely by GitHub Actions, so no local Python installation or local build tools are required.
+## PC
+The application uses Python's standard library and Tkinter. The EXE is compiled by GitHub Actions, not on your PC. Actual runtime performance depends on Windows and available RAM.
