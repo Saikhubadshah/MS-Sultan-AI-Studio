@@ -1,38 +1,26 @@
-# MS Sultan AI Studio v0.2 — Story to Video
+# MS Sultan AI Studio V2
 
-## Features
-- Enter a story topic and generate a complete story with Google Gemini.
-- Generate chronological batches of 6 scenes.
-- Every scene is designed for exactly 10 seconds.
-- Each English video prompt is immediately followed by its matching Hindi voice-over in Devanagari.
-- Open Google Flow, then copy/use the generated prompts manually.
-- Save a project as JSON and export generated output as TXT.
-- Windows EXE is built remotely by GitHub Actions. Python is not required on your PC.
+Lightweight Windows desktop production workspace using Python Tkinter and standard-library UI.
 
-## Build on GitHub
-Upload/replace these repository files while preserving paths:
-- `ms_sultan_ai_studio.py`
-- `.github/workflows/build-windows.yml`
-- `README.md`
+## Included
+- Dashboard; create/open/save/export projects
+- Gemini story generation and exact six-scene batches
+- Each scene: detailed English video prompt immediately followed by selected-language voice-over
+- Text-to-video and image-to-video prompt workspaces
+- First/last frame and ingredients-to-video prompt builders
+- Character consistency bible and reference-sheet prompt helper
+- Scene builder and prompt batch queue
+- Gemini TTS WAV generation (requires model access/quota)
+- AI Avatar TTS and Universal Speech preparation workspaces
+- Local media library/import; FFmpeg video concatenation if installed
+- Google Flow, YouTube Studio, Gemini and AI Studio launch links
+- GitHub Actions Windows EXE build
 
-Then open Actions → Build MS Sultan AI Studio for Windows → Run workflow.
-When the run succeeds, download artifact `MS-Sultan-AI-Studio-Windows-v0.2`.
+## Build
+Upload all files preserving paths to the repository's `main` branch. Open Actions and download artifact `MS-Sultan-AI-Studio-V2-Windows`.
 
-## Setup
-1. Launch the EXE.
-2. Paste your Google Gemini API key and save it locally.
-3. Enter a story title, word count and language.
-4. Click Generate complete story.
-5. Click Generate next 6 scenes + voice-over as needed.
-6. Click Open Google Flow and manually use each English video prompt in Flow.
+## Requirements
+Windows 10/11. Gemini API key/model access for AI and TTS; charges may apply. FFmpeg in PATH for video merge. Python is not needed on the PC when using the GitHub-built EXE.
 
-## Important limitations and key safety
-- Gemini API is used only to write the story, scene prompts and voice-over.
-- Google Flow is used separately for video generation. This is a companion app, NOT an official Google Flow integration.
-- It does not sign into Flow, automate clicks, submit prompts, or bypass quotas/credits.
-- A Gemini API key is required; API usage may incur charges according to the user's Google AI Studio account and current terms.
-- The key is stored in a local text file in the Windows user profile. Use this only on a trusted personal computer and never share the key or EXE configuration folder.
-- Keep API keys private. If a key is exposed, revoke it and create a new one.
-
-## PC
-The application uses Python's standard library and Tkinter. The EXE is compiled by GitHub Actions, not on your PC. Actual runtime performance depends on Windows and available RAM.
+## Important limitations
+This is a desktop production companion, not a clone of Google Flow. Flow has no generally available public API for this app to automate its interface. The app prepares prompts and opens Flow; the user generates videos in Flow. Text/image video workspaces do not themselves render video. Avatar video/lip-sync vendor generation is not connected. TTS requires Google model access. Test the built EXE on the target PC; GitHub build success alone does not guarantee runtime compatibility.
